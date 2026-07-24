@@ -221,6 +221,7 @@ const Nav = ({ page, setPage, wishlistCount }) => (
     </div>
     <div style={{ display: "flex", gap: 4 }}>
       {[
+        { id: "discovery", label: "Discovery" },
         { id: "wishlist", label: `Wishlist${wishlistCount > 0 ? ` (${wishlistCount})` : ""}` },
         { id: "calculator", label: "Pack Math" },
         { id: "goals", label: "Goals" },
@@ -239,16 +240,14 @@ const Nav = ({ page, setPage, wishlistCount }) => (
   </div>
 );
 
-const WishlistPage = ({ wishlist, setWishlist }) => {
+const DiscoveryPage = ({ wishlist, setWishlist }) => {
   const [query, setQuery] = useState("");
   const [results, setResults] = useState([]);
   const [searched, setSearched] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
-  const [showSearch, setShowSearch] = useState(true);
   const [sortBy, setSortBy] = useState("default");
   const [filterRarity, setFilterRarity] = useState("all");
-  const [emptyQuip] = useState(SNARKY_EMPTY[Math.floor(Math.random() * SNARKY_EMPTY.length)]);
 
   const search = async () => {
     if (!query.trim()) return;
@@ -280,17 +279,6 @@ const WishlistPage = ({ wishlist, setWishlist }) => {
     }
   };
 
-  const addToGoals = async (card) => {
-  try {
-    await fetch("/api/goals", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(card),
-    });
-  } catch (e) {
-    console.error("Failed to add goal", e);
-  }
-};
   const removeFromWishlist = async (id) => {
     try {
       await fetch(`/api/wishlist/${id}`, { method: "DELETE" });
@@ -300,33 +288,19 @@ const WishlistPage = ({ wishlist, setWishlist }) => {
     }
   };
 
-  const totalValue = wishlist.reduce((sum, c) => sum + parseFloat(c.price || 0), 0);
-
   return (
     <div style={{ maxWidth: 1100, margin: "0 auto", padding: "32px 24px" }}>
 
       {/* Header */}
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", marginBottom: 28 }}>
-        <div>
-          <h1 style={{ fontFamily: "'Bebas Neue', sans-serif", fontSize: 48, color: "#F0EDE8", letterSpacing: "0.04em", margin: 0, lineHeight: 1 }}>YOUR WISHLIST</h1>
-          <p style={{ fontFamily: "Inter, sans-serif", fontSize: 14, color: "rgba(240,237,232,0.4)", margin: "8px 0 0" }}>
-            Build it here. Stop building it out of pack luck.
-          </p>
-        </div>
-        {wishlist.length > 0 && (
-          <div style={{ textAlign: "right" }}>
-            <div style={{ fontFamily: "'Bebas Neue', sans-serif", fontSize: 28, color: "#4ECDC4", letterSpacing: "0.02em", lineHeight: 1 }}>
-              ${totalValue.toFixed(2)}
-            </div>
-            <div style={{ fontSize: 11, color: "rgba(78,205,196,0.5)", fontFamily: "Inter, sans-serif", marginTop: 2 }}>
-              {wishlist.length} card{wishlist.length !== 1 ? "s" : ""} · total value
-            </div>
-          </div>
-        )}
+      <div style={{ marginBottom: 28 }}>
+        <h1 style={{ fontFamily: "'Bebas Neue', sans-serif", fontSize: 48, color: "#F0EDE8", letterSpacing: "0.04em", margin: 0, lineHeight: 1 }}>DISCOVERY</h1>
+        <p style={{ fontFamily: "Inter, sans-serif", fontSize: 14, color: "rgba(240,237,232,0.4)", margin: "8px 0 0" }}>
+          Find the cards worth chasing. Add them to your wishlist instead of your cart.
+        </p>
       </div>
 
       {/* Search bar */}
-      <div style={{ background: "rgba(20,20,35,0.8)", border: "1px solid rgba(255,255,255,0.07)", borderRadius: 14, padding: 20, marginBottom: 32 }}>
+      <div style={{ background: "rgba(20,20,35,0.8)", border: "1px solid rgba(255,255,255,0.07)", borderRadius: 14, padding: 20 }}>
         <div style={{ fontSize: 11, fontWeight: 700, color: "rgba(201,168,76,0.6)", fontFamily: "Inter, sans-serif", letterSpacing: "0.08em", marginBottom: 12 }}>
           SEARCH CARDS
         </div>
@@ -437,6 +411,58 @@ const WishlistPage = ({ wishlist, setWishlist }) => {
                 ))}
               </div>
             )}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};
+
+const WishlistPage = ({ wishlist, setWishlist }) => {
+  const [emptyQuip] = useState(SNARKY_EMPTY[Math.floor(Math.random() * SNARKY_EMPTY.length)]);
+
+  const addToGoals = async (card) => {
+    try {
+      await fetch("/api/goals", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(card),
+      });
+    } catch (e) {
+      console.error("Failed to add goal", e);
+    }
+  };
+
+  const removeFromWishlist = async (id) => {
+    try {
+      await fetch(`/api/wishlist/${id}`, { method: "DELETE" });
+      setWishlist(prev => prev.filter(c => c.id !== id));
+    } catch (e) {
+      console.error("Failed to remove card", e);
+    }
+  };
+
+  const totalValue = wishlist.reduce((sum, c) => sum + parseFloat(c.price || 0), 0);
+
+  return (
+    <div style={{ maxWidth: 1100, margin: "0 auto", padding: "32px 24px" }}>
+
+      {/* Header */}
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", marginBottom: 28 }}>
+        <div>
+          <h1 style={{ fontFamily: "'Bebas Neue', sans-serif", fontSize: 48, color: "#F0EDE8", letterSpacing: "0.04em", margin: 0, lineHeight: 1 }}>YOUR WISHLIST</h1>
+          <p style={{ fontFamily: "Inter, sans-serif", fontSize: 14, color: "rgba(240,237,232,0.4)", margin: "8px 0 0" }}>
+            Build it here. Stop building it out of pack luck.
+          </p>
+        </div>
+        {wishlist.length > 0 && (
+          <div style={{ textAlign: "right" }}>
+            <div style={{ fontFamily: "'Bebas Neue', sans-serif", fontSize: 28, color: "#4ECDC4", letterSpacing: "0.02em", lineHeight: 1 }}>
+              ${totalValue.toFixed(2)}
+            </div>
+            <div style={{ fontSize: 11, color: "rgba(78,205,196,0.5)", fontFamily: "Inter, sans-serif", marginTop: 2 }}>
+              {wishlist.length} card{wishlist.length !== 1 ? "s" : ""} · total value
+            </div>
           </div>
         )}
       </div>
@@ -1026,7 +1052,7 @@ const deposit = async () => {
 };
 
 export default function App() {
-  const [page, setPage] = useState("wishlist");
+  const [page, setPage] = useState("discovery");
   const [wishlist, setWishlist] = useState([]);
   const [savings, setSavings] = useState([]);
   const [goals, setGoals] = useState([]);
@@ -1052,6 +1078,7 @@ export default function App() {
         ::-webkit-scrollbar-thumb { background: rgba(201,168,76,0.2); border-radius: 2px; }
       `}</style>
       <Nav page={page} setPage={setPage} wishlistCount={wishlist.length} />
+      {page === "discovery" && <DiscoveryPage wishlist={wishlist} setWishlist={setWishlist} />}
       {page === "wishlist" && <WishlistPage wishlist={wishlist} setWishlist={setWishlist} />}
       {page === "calculator" && <CalculatorPage wishlist={wishlist} />}
       {page === "savings" && <SavingsPage savings={savings} setSavings={setSavings} goals={goals} setGoals={setGoals} />}
