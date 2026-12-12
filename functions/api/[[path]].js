@@ -1,3 +1,5 @@
+import { refreshPrices } from "../../shared/refreshPrices.js";
+
 export async function onRequest(context) {
   const { request, env } = context;
   const url = new URL(request.url);
@@ -46,6 +48,7 @@ const combined = [...(nameData.data || []), ...(exData.data || []), ...(gxData.d
         rarity: card.rarity || "Unknown",
         image: "🃏",
         image_url: card.image_url,
+        printing: card.printing || null,
       }));
 
     return new Response(JSON.stringify(combined), { headers });
@@ -61,8 +64,8 @@ const combined = [...(nameData.data || []), ...(exData.data || []), ...(gxData.d
   if (path === "/wishlist" && request.method === "POST") {
     const card = await request.json();
     await env.DB.prepare(
-      "INSERT INTO wishlist (card_id, name, set_name, number, price, rarity, image, image_url) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
-    ).bind(card.id, card.name, card.set_name, card.number, card.price, card.rarity, card.image, card.image_url).run();
+      "INSERT INTO wishlist (card_id, name, set_name, number, price, rarity, image, image_url, printing, price_updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))"
+    ).bind(card.card_id || card.id, card.name, card.set_name, card.number, card.price, card.rarity, card.image, card.image_url, card.printing || null).run();
     return new Response(JSON.stringify({ success: true }), { headers });
   }
 
@@ -118,11 +121,13 @@ const combined = [...(nameData.data || []), ...(exData.data || []), ...(gxData.d
   // Add goal
   if (path === "/goals" && request.method === "POST") {
     const card = await request.json();
-    const existing = await env.DB.prepare("SELECT id FROM goals WHERE card_id = ?").bind(card.id).first();
+    // Wishlist rows loaded from the DB carry the tcgapi id in card_id (id is the row id).
+    const cardId = card.card_id || card.id;
+    const existing = await env.DB.prepare("SELECT id FROM goals WHERE card_id = ?").bind(cardId).first();
     if (existing) return new Response(JSON.stringify({ success: true, existing: true }), { headers });
     await env.DB.prepare(
-      "INSERT INTO goals (card_id, name, set_name, number, price, rarity, image, image_url, saved_amount) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0)"
-    ).bind(card.id, card.name, card.set_name, card.number, card.price, card.rarity, card.image, card.image_url).run();
+      "INSERT INTO goals (card_id, name, set_name, number, price, rarity, image, image_url, printing, previous_price, price_updated_at, saved_amount) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)"
+    ).bind(cardId, card.name, card.set_name, card.number, card.price, card.rarity, card.image, card.image_url, card.printing || null, card.previous_price ?? null, card.price_updated_at || null).run();
     return new Response(JSON.stringify({ success: true }), { headers });
   }
 
@@ -140,5 +145,12 @@ const combined = [...(nameData.data || []), ...(exData.data || []), ...(gxData.d
     await env.DB.prepare("DELETE FROM goals WHERE id = ?").bind(id).run();
     return new Response(JSON.stringify({ success: true }), { headers });
   }
+  // Re-price wishlist and goal cards now (the daily cron Worker does the same).
+  // Cards checked in the last hour are skipped, so repeated clicks cost no API quota.
+  if (path === "/refresh-prices" && request.method === "POST") {
+    const summary = await refreshPrices(env);
+    return new Response(JSON.stringify(summary), { headers });
+  }
+
   return new Response(JSON.stringify({ error: "Not found", path }), { status: 404, headers });
 }

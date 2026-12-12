@@ -21,6 +21,37 @@ const SAVINGS_QUIPS = [
   "Technically you're saving money right now by being here.",
 ];
 
+// D1's datetime('now') is UTC without a zone: "2026-12-12 06:00:00".
+const parseDbTime = (t) => (t ? new Date(t.includes("T") ? t : t.replace(" ", "T") + "Z") : null);
+
+const timeAgo = (t) => {
+  const d = parseDbTime(t);
+  if (!d || isNaN(d)) return null;
+  const mins = Math.round((Date.now() - d.getTime()) / 60000);
+  if (mins < 1) return "just now";
+  if (mins < 60) return `${mins}m ago`;
+  if (mins < 60 * 24) return `${Math.round(mins / 60)}h ago`;
+  return `${Math.round(mins / (60 * 24))}d ago`;
+};
+
+// Market move since the last refresh. Up is bad news for a buyer, so it's red.
+const PriceChange = ({ price, previous, style }) => {
+  const now = parseFloat(price);
+  const was = parseFloat(previous);
+  if (!now || !was) return null;
+  const delta = now - was;
+  if (Math.abs(delta) < 0.01) return null;
+  const up = delta > 0;
+  return (
+    <span title={`Was $${was.toFixed(2)}`} style={{
+      fontSize: 10, fontWeight: 700, fontFamily: "Inter, sans-serif",
+      color: up ? "#FF7A7A" : "#4ECDC4", ...style,
+    }}>
+      {up ? "▲" : "▼"} ${Math.abs(delta).toFixed(2)}
+    </span>
+  );
+};
+
 const RARITY_COLORS = {
   "Special Illustration Rare": { bg: "rgba(201,168,76,0.15)", border: "#C9A84C", glow: "rgba(201,168,76,0.4)", label: "SIR" },
   "Illustration Rare": { bg: "rgba(78,205,196,0.15)", border: "#4ECDC4", glow: "rgba(78,205,196,0.4)", label: "IR" },
@@ -139,10 +170,13 @@ const CardTile = ({ card, onAdd, onRemove, inWishlist, onGoal }) => {
           }}>
             {parseFloat(card.price) > 0 ? `$${parseFloat(card.price).toFixed(2)}` : "—"}
           </div>
-          <div style={{
-            fontSize: 9, color: "rgba(78,205,196,0.45)",
-            fontFamily: "Inter, sans-serif", fontWeight: 500, marginTop: 2,
-          }}>NM MARKET</div>
+          <div style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 2 }}>
+            <div style={{
+              fontSize: 9, color: "rgba(78,205,196,0.45)",
+              fontFamily: "Inter, sans-serif", fontWeight: 500,
+            }}>NM MARKET</div>
+            <PriceChange price={card.price} previous={card.previous_price} />
+          </div>
         </div>
       </div>
 
@@ -239,7 +273,9 @@ const Nav = ({ page, setPage, wishlistCount }) => (
   </div>
 );
 
-const WishlistPage = ({ wishlist, setWishlist }) => {
+const WishlistPage = ({ wishlist, setWishlist, setGoals }) => {
+  const [refreshing, setRefreshing] = useState(false);
+  const [refreshNote, setRefreshNote] = useState(null);
   const [query, setQuery] = useState("");
   const [results, setResults] = useState([]);
   const [searched, setSearched] = useState(false);
@@ -300,6 +336,33 @@ const WishlistPage = ({ wishlist, setWishlist }) => {
     }
   };
 
+  const refreshPrices = async () => {
+    setRefreshing(true);
+    setRefreshNote(null);
+    try {
+      const res = await fetch("/api/refresh-prices", { method: "POST" });
+      const s = await res.json();
+      if (!res.ok) throw new Error(s.error || res.status);
+      const [w, g] = await Promise.all([
+        fetch("/api/wishlist").then(r => r.json()),
+        fetch("/api/goals").then(r => r.json()),
+      ]);
+      setWishlist(w);
+      setGoals(g);
+      setRefreshNote(
+        s.rateLimited ? "Hit today's API limit. The rest update tomorrow."
+        : s.checked === 0 && s.failed === 0 ? "Already up to date."
+        : `${s.checked} checked · ${s.changed} moved${s.failed ? ` · ${s.failed} failed` : ""}`
+      );
+    } catch {
+      setRefreshNote("Refresh failed. Try again later.");
+    } finally {
+      setRefreshing(false);
+    }
+  };
+
+  const lastUpdated = wishlist.map(c => c.price_updated_at).filter(Boolean).sort().pop();
+
   const totalValue = wishlist.reduce((sum, c) => sum + parseFloat(c.price || 0), 0);
 
   return (
@@ -320,6 +383,17 @@ const WishlistPage = ({ wishlist, setWishlist }) => {
             </div>
             <div style={{ fontSize: 11, color: "rgba(78,205,196,0.5)", fontFamily: "Inter, sans-serif", marginTop: 2 }}>
               {wishlist.length} card{wishlist.length !== 1 ? "s" : ""} · total value
+            </div>
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 8, marginTop: 8 }}>
+              <span style={{ fontSize: 10, color: "rgba(240,237,232,0.3)", fontFamily: "Inter, sans-serif" }}>
+                {refreshNote || (lastUpdated ? `Prices updated ${timeAgo(lastUpdated)}` : "Prices not refreshed yet")}
+              </span>
+              <button onClick={refreshPrices} disabled={refreshing} style={{
+                background: "rgba(78,205,196,0.08)", border: "1px solid rgba(78,205,196,0.25)",
+                color: "#4ECDC4", borderRadius: 6, padding: "4px 10px",
+                cursor: refreshing ? "default" : "pointer", opacity: refreshing ? 0.6 : 1,
+                fontSize: 10, fontWeight: 700, fontFamily: "Inter, sans-serif", letterSpacing: "0.04em",
+              }}>{refreshing ? "REFRESHING..." : "↻ REFRESH PRICES"}</button>
             </div>
           </div>
         )}
@@ -723,6 +797,7 @@ const GoalsPage = ({ goals, setGoals, savings, setSavings }) => {
                       </span>
                       <span style={{ fontSize: 12, fontFamily: "Inter, sans-serif", color: "rgba(240,237,232,0.4)" }}>
                         ${target.toFixed(2)} goal
+                        <PriceChange price={goal.price} previous={goal.previous_price} style={{ marginLeft: 6 }} />
                       </span>
                     </div>
                     <div style={{ background: "rgba(255,255,255,0.06)", borderRadius: 999, height: 8, overflow: "hidden" }}>
@@ -1052,7 +1127,7 @@ export default function App() {
         ::-webkit-scrollbar-thumb { background: rgba(201,168,76,0.2); border-radius: 2px; }
       `}</style>
       <Nav page={page} setPage={setPage} wishlistCount={wishlist.length} />
-      {page === "wishlist" && <WishlistPage wishlist={wishlist} setWishlist={setWishlist} />}
+      {page === "wishlist" && <WishlistPage wishlist={wishlist} setWishlist={setWishlist} setGoals={setGoals} />}
       {page === "calculator" && <CalculatorPage wishlist={wishlist} />}
       {page === "savings" && <SavingsPage savings={savings} setSavings={setSavings} goals={goals} setGoals={setGoals} />}
       {page === "goals" && <GoalsPage goals={goals} setGoals={setGoals} savings={savings} setSavings={setSavings} />}

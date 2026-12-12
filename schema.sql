@@ -8,6 +8,9 @@ CREATE TABLE IF NOT EXISTS wishlist (
   rarity TEXT NOT NULL,
   image TEXT NOT NULL,
   image_url TEXT,
+  printing TEXT,
+  previous_price REAL,
+  price_updated_at DATETIME,
   created_at DATETIME DEFAULT CURRENT_TIMESTAMP
 );
 
@@ -21,6 +24,9 @@ CREATE TABLE IF NOT EXISTS goals (
   rarity TEXT NOT NULL,
   image TEXT NOT NULL,
   image_url TEXT,
+  printing TEXT,
+  previous_price REAL,
+  price_updated_at DATETIME,
   saved_amount REAL NOT NULL DEFAULT 0,
   created_at DATETIME DEFAULT CURRENT_TIMESTAMP
 );
