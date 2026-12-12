@@ -7,6 +7,21 @@ CREATE TABLE IF NOT EXISTS wishlist (
   price REAL NOT NULL,
   rarity TEXT NOT NULL,
   image TEXT NOT NULL,
+  image_url TEXT,
+  created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS goals (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  card_id TEXT NOT NULL,
+  name TEXT NOT NULL,
+  set_name TEXT NOT NULL,
+  number TEXT NOT NULL,
+  price REAL NOT NULL,
+  rarity TEXT NOT NULL,
+  image TEXT NOT NULL,
+  image_url TEXT,
+  saved_amount REAL NOT NULL DEFAULT 0,
   created_at DATETIME DEFAULT CURRENT_TIMESTAMP
 );
 
@@ -14,5 +29,8 @@ CREATE TABLE IF NOT EXISTS savings (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   amount REAL NOT NULL,
   note TEXT NOT NULL,
+  -- goals.id this deposit counts toward; NULL if unassigned.
+  -- No FOREIGN KEY: deleting a goal must not be blocked by its deposits.
+  goal_id INTEGER,
   created_at DATETIME DEFAULT CURRENT_TIMESTAMP
 );
