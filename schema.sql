@@ -40,3 +40,12 @@ CREATE TABLE IF NOT EXISTS savings (
   goal_id INTEGER,
   created_at DATETIME DEFAULT CURRENT_TIMESTAMP
 );
+
+-- Cached Pokémon set list for "card name + set" search (see shared/sets.js).
+CREATE TABLE IF NOT EXISTS sets (
+  id INTEGER PRIMARY KEY,
+  name TEXT NOT NULL,
+  release_date TEXT,
+  card_count INTEGER,
+  updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+);

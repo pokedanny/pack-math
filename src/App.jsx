@@ -278,6 +278,7 @@ const WishlistPage = ({ wishlist, setWishlist, setGoals }) => {
   const [refreshNote, setRefreshNote] = useState(null);
   const [query, setQuery] = useState("");
   const [results, setResults] = useState([]);
+  const [searchSet, setSearchSet] = useState(null);
   const [searched, setSearched] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
@@ -293,7 +294,8 @@ const WishlistPage = ({ wishlist, setWishlist, setGoals }) => {
     try {
       const res = await fetch(`/api/search?q=${encodeURIComponent(query)}`);
       const data = await res.json();
-      setResults(Array.isArray(data) ? data : []);
+      setResults(Array.isArray(data) ? data : Array.isArray(data.results) ? data.results : []);
+      setSearchSet(data && !Array.isArray(data) ? data.set : null);
       setSearched(true);
     } catch (e) {
       setError("Search failed. Try again.");
@@ -409,7 +411,7 @@ const WishlistPage = ({ wishlist, setWishlist, setGoals }) => {
             value={query}
             onChange={e => setQuery(e.target.value)}
             onKeyDown={e => e.key === "Enter" && search()}
-            placeholder='Try "Umbreon ex SIR", "Glaceon VMAX", "Prismatic Evolutions"...'
+            placeholder='Try "Umbreon ex", "Eevee Delta Reign", "Charizard SV03", "Evolving Skies"...'
             style={{
               flex: 1, background: "rgba(10,10,15,0.8)", border: "1px solid rgba(255,255,255,0.1)",
               borderRadius: 10, padding: "12px 16px", color: "#F0EDE8", fontSize: 14,
@@ -432,6 +434,9 @@ const WishlistPage = ({ wishlist, setWishlist, setGoals }) => {
           <div style={{ marginTop: 20 }}>
             <div style={{ fontSize: 11, fontWeight: 700, color: "rgba(240,237,232,0.3)", fontFamily: "Inter, sans-serif", letterSpacing: "0.08em", marginBottom: 14 }}>
               {results.length === 0 ? "NO RESULTS" : `${results.length} CARDS FOUND`}
+              {searchSet && results.length > 0 && (
+                <span style={{ color: "rgba(201,168,76,0.7)" }}> IN {searchSet.name.toUpperCase()}</span>
+              )}
             </div>
 {results.length > 0 && (
   <div style={{ display: "flex", gap: 10, marginBottom: 14, flexWrap: "wrap", alignItems: "center" }}>

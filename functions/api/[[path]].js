@@ -1,4 +1,5 @@
 import { refreshPrices } from "../../shared/refreshPrices.js";
+import { getSets, matchSet } from "../../shared/sets.js";
 
 export async function onRequest(context) {
   const { request, env } = context;
@@ -17,23 +18,53 @@ export async function onRequest(context) {
     return new Response(null, { headers });
   }
 
-  // Search cards
+  // Search cards. Understands "card name + set" ("eevee delta reign"):
+  // the set is found in the query and the rest is searched as the name.
+  // Response: { results, set: { id, name } | null }
   if (path === "/search" && request.method === "GET") {
-    const query = url.searchParams.get("q");
-    if (!query) return new Response(JSON.stringify([]), { headers });
+    const query = (url.searchParams.get("q") || "").trim();
+    if (!query) return new Response(JSON.stringify({ results: [], set: null }), { headers });
 
-const [nameRes, exRes, gxRes] = await Promise.all([
-  fetch(`https://api.tcgapi.dev/v1/search?q=${encodeURIComponent(query)}&game=pokemon&limit=25`, { headers: { "X-API-Key": env.TCGAPI_KEY } }),
-  fetch(`https://api.tcgapi.dev/v1/search?q=${encodeURIComponent(query + " ex")}&game=pokemon&limit=25`, { headers: { "X-API-Key": env.TCGAPI_KEY } }),
-  fetch(`https://api.tcgapi.dev/v1/search?q=${encodeURIComponent(query + " gx")}&game=pokemon&limit=25`, { headers: { "X-API-Key": env.TCGAPI_KEY } }),
-]);
+    const tcg = (p) =>
+      fetch(`https://api.tcgapi.dev/v1${p}`, { headers: { "X-API-Key": env.TCGAPI_KEY } })
+        .then(r => r.json())
+        .then(b => b.data || [])
+        .catch(() => []);
+    const byName = (q, extra = "") =>
+      tcg(`/search?q=${encodeURIComponent(q)}&game=pokemon&type=Cards&per_page=50${extra}`);
 
-const [nameData, exData, gxData] = await Promise.all([nameRes.json(), exRes.json(), gxRes.json()]);
+    const match = matchSet(query, await getSets(env).catch(() => []));
+    let raw = [];
+    let set = null;
+
+    if (match && match.name.length >= 2) {
+      // Name within a set. Also filter by set name ourselves in case set_id is ignored.
+      const found = await tcg(
+        `/search?q=${encodeURIComponent(match.name)}&game=pokemon&type=Cards&per_page=100&set_id=${match.set.id}`
+      );
+      raw = found.filter(c => c.set_name === match.set.name);
+      if (raw.length > 0) set = match.set;
+    } else if (match && match.name.length === 0) {
+      // Set name only: list the set (100 per page, at most 3 pages).
+      for (let page = 1; page <= 3; page++) {
+        const cards = await tcg(`/sets/${match.set.id}/cards?type=Cards&per_page=100&page=${page}`);
+        raw.push(...cards);
+        if (cards.length < 100) break;
+      }
+      if (raw.length > 0) set = match.set;
+    }
+
+    if (!set) {
+      // No set in the query, or nothing matched in it: plain name search,
+      // plus the "ex" and "gx" variants.
+      const [a, b, c] = await Promise.all([byName(query), byName(query + " ex"), byName(query + " gx")]);
+      raw = [...a, ...b, ...c];
+    }
 
     const seen = new Set();
-const combined = [...(nameData.data || []), ...(exData.data || []), ...(gxData.data || [])]
+    const results = raw
       .filter(card => {
-        if (card.product_type !== "Cards") return false;
+        if (card.product_type && card.product_type !== "Cards") return false;
         if (card.name.startsWith("Code Card")) return false;
         if (seen.has(card.id)) return false;
         seen.add(card.id);
@@ -42,7 +73,7 @@ const combined = [...(nameData.data || []), ...(exData.data || []), ...(gxData.d
       .map(card => ({
         id: String(card.id),
         name: card.name,
-        set_name: card.set_name,
+        set_name: card.set_name || set?.name,
         number: card.number,
         price: card.market_price || card.low_price || 0,
         rarity: card.rarity || "Unknown",
@@ -51,7 +82,7 @@ const combined = [...(nameData.data || []), ...(exData.data || []), ...(gxData.d
         printing: card.printing || null,
       }));
 
-    return new Response(JSON.stringify(combined), { headers });
+    return new Response(JSON.stringify({ results, set: set && { id: set.id, name: set.name } }), { headers });
   }
 
   // Get wishlist
