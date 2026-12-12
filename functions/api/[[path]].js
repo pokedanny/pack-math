@@ -145,7 +145,7 @@ const combined = [...(nameData.data || []), ...(exData.data || []), ...(gxData.d
     await env.DB.prepare("DELETE FROM goals WHERE id = ?").bind(id).run();
     return new Response(JSON.stringify({ success: true }), { headers });
   }
-  // Re-price wishlist and goal cards now (the daily cron Worker does the same).
+  // Re-price wishlist and goal cards. Called by the Refresh button and daily by workers/price-refresh.
   // Cards checked in the last hour are skipped, so repeated clicks cost no API quota.
   if (path === "/refresh-prices" && request.method === "POST") {
     const summary = await refreshPrices(env);

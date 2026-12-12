@@ -1,22 +1,16 @@
-# Daily price refresh for Pack Math.
+# Daily price refresh for Pack Math: calls the site's /api/refresh-prices.
 # Deploy from the repo root:
 #   npx wrangler deploy -c workers/price-refresh/wrangler.toml
-#   npx wrangler secret put TCGAPI_KEY -c workers/price-refresh/wrangler.toml
 name = "pack-math-price-refresh"
 main = "index.js"
 compatibility_date = "2024-01-01"
+# Only the cron trigger runs this; no public URL needed.
+workers_dev = false
 
 # 06:00 UTC daily. tcgapi.dev refreshes prices once a day, so more often
 # mostly spends API quota.
 [triggers]
 crons = ["0 6 * * *"]
 
-[[d1_databases]]
-binding = "DB"
-database_name = "pack-math-db"
-database_id = "f64663d8-9e2c-488a-be7b-0c19de567a9c"
-
 [vars]
-# Max cards re-priced per run (free plan: 50 outbound fetches per invocation;
-# tcgapi.dev free tier: 100 requests/day shared with search).
-PRICE_REFRESH_LIMIT = "40"
+SITE_URL = "https://pack-math.pages.dev"

@@ -1,6 +1,6 @@
 // Re-prices every card on the wishlist and goals from tcgapi.dev.
-// Used by the daily cron Worker (workers/price-refresh) and by
-// POST /api/refresh-prices (the "Refresh prices" button).
+// Runs behind POST /api/refresh-prices, which both the "Refresh prices"
+// button and the daily cron Worker (workers/price-refresh) call.
 //
 // tcgapi.dev free tier: 100 requests/day, no bulk endpoint, so this makes
 // one GET /v1/cards/:id/prices per distinct card. Cloudflare's free plan also
@@ -26,7 +26,7 @@ export function pickPrice(rows, printing) {
 }
 
 export async function refreshPrices(env, options = {}) {
-  const limit = options.limit ?? (Number(env.PRICE_REFRESH_LIMIT) || DEFAULT_LIMIT);
+  const limit = options.limit ?? DEFAULT_LIMIT;
   const staleMinutes = options.staleMinutes ?? DEFAULT_STALE_MINUTES;
 
   // Distinct cards across both tables, least recently checked first, skipping
